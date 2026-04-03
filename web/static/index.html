@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Python Compiler</title>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #1e1e1e;
+            --terminal-bg: #0c0c0c;
+            --text-color: #d4d4d4;
+            --keyword-color: #569cd6;
+            --string-color: #ce9178;
+            --comment-color: #6a9955;
+            --error-color: #f44747;
+            --warning-color: #eab308;
+            --success-color: #22c55e;
+            --border-color: #3e3e42;
+            --highlight: #264f78;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Fira Code', Consolas, monospace;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .header {
+            background-color: #2d2d2d;
+            padding: 8px 16px;
+            font-size: 13px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border-color);
+            user-select: none;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.5);
+        }
+        
+        .header-title { color: #bbbbbb; display: flex; align-items: center; gap: 8px;}
+        .header-title span.circle { display:inline-block; width: 12px; height: 12px; border-radius: 50%; background: #ff5f56; }
+        .header-title span.circle:nth-child(2) { background: #ffbd2e; }
+        .header-title span.circle:nth-child(3) { background: #27c93f; }
+
+        .toolbar {
+            background-color: #181818;
+            padding: 8px 16px;
+            display: flex;
+            gap: 12px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        button {
+            background: #0e639c;
+            color: white;
+            border: none;
+            padding: 6px 16px;
+            border-radius: 3px;
+            font-family: 'Fira Code', Consolas, monospace;
+            cursor: pointer;
+            font-size: 12px;
+            transition: background 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        button:hover { background: #1177bb; }
+        button.run-btn { background: #16a34a; font-weight: 600; }
+        button.run-btn:hover { background: #15803d; }
+        
+        .main-area {
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+        }
+
+        .editor-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        .editor-header {
+            background: #1e1e1e;
+            padding: 8px 16px;
+            font-size: 13px;
+            color: #9cdcfe;
+            border-bottom: 1px solid var(--border-color);
+            display: inline-block;
+            width: fit-content;
+            border-right: 1px solid var(--border-color);
+            border-top: 2px solid #007acc;
+        }
+
+        .editor-wrapper {
+            flex: 1;
+            display: flex;
+            position: relative;
+        }
+
+        .line-numbers {
+            width: 40px;
+            background: var(--bg-color);
+            color: #858585;
+            text-align: right;
+            padding: 16px 8px 16px 0;
+            font-family: 'Fira Code', Consolas, monospace;
+            font-size: 14px;
+            line-height: 1.5;
+            user-select: none;
+            border-right: 1px solid var(--border-color);
+        }
+
+        textarea.code-editor {
+            flex: 1;
+            width: 100%;
+            background: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'Fira Code', Consolas, monospace;
+            font-size: 14px;
+            padding: 16px 16px 16px 12px;
+            border: none;
+            resize: none;
+            outline: none;
+            line-height: 1.5;
+            tab-size: 4;
+            white-space: pre;
+        }
+        
+        textarea.code-editor::selection {
+            background: var(--highlight);
+        }
+
+        .terminal-container {
+            flex: 0.6;
+            background: var(--terminal-bg);
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .terminal-header {
+            padding: 6px 16px;
+            background: #181818;
+            color: #cccccc;
+            font-size: 12px;
+            border-bottom: 1px solid var(--border-color);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .terminal-output {
+            flex: 1;
+            padding: 16px;
+            overflow-y: auto;
+            font-size: 13px;
+            line-height: 1.6;
+            white-space: pre-wrap;
+        }
+
+        .output-line { display: block; margin-bottom: 2px; }
+        .error { color: var(--error-color); }
+        .success { color: var(--success-color); }
+        .warning { color: var(--warning-color); }
+        .prompt { color: #3b82f6; font-weight: 500;}
+        .info { color: #808080; }
+        .code-snippet { color: #cccccc; }
+        .bold { font-weight: 600; }
+        
+        .file-upload-input { display: none; }
+        
+        /* Spinner */
+        .spinner {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border: 2px solid rgba(255,255,255,0.3);
+            border-radius: 50%;
+            border-top-color: #fff;
+            animation: spin 1s ease-in-out infinite;
+            display: none;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div class="header-title">
+            <span class="circle"></span>
+            <span class="circle"></span>
+            <span class="circle"></span>
+            <span style="margin-left:8px; font-weight: 600; color: #fff;">Compiler Diagnostics - Python 3.11</span>
+        </div>
+        <div>code_review_assistant</div>
+    </div>
+
+    <div class="toolbar">
+        <button class="run-btn" onclick="runAnalysis()">
+            <span>▶ Compile & Run</span>
+            <div class="spinner" id="btn-spinner"></div>
+        </button>
+        <button onclick="document.getElementById('file-upload').click()">📁 Open File</button>
+        <button onclick="clearTerminal()" style="background: #333333;">⌫ Clear Console</button>
+        <input type="file" id="file-upload" class="file-upload-input" accept=".py" onchange="handleFile(event)">
+    </div>
+
+    <div class="main-area">
+        <div class="editor-container">
+            <div class="editor-header" id="current-file">main.py</div>
+            <div class="editor-wrapper">
+                <div class="line-numbers" id="line-numbers">1</div>
+                <textarea id="code-editor" class="code-editor" spellcheck="false" placeholder="# Type your Python code here..."></textarea>
+            </div>
+        </div>
+
+        <div class="terminal-container">
+            <div class="terminal-header">
+                <span class="bold">Terminal</span>
+                <span style="color: #666;">cmd</span>
+            </div>
+            <div id="terminal-output" class="terminal-output">
+                <div class="output-line info">Python 3.11.0 (main, Mar 13 2026) [MSC v.1933 64 bit (AMD64)] on win32</div>
+                <div class="output-line info">Type "help", "copyright", "credits" or "license" for more information.</div>
+                <div class="output-line text-margin"><span class="prompt">PS D:\CRAZY\code_review></span> Code analyzer initialized.</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let isAnalyzing = false;
+        let selectedFile = null;
+
+        // Line numbers sync
+        const editor = document.getElementById('code-editor');
+        const lineNumbers = document.getElementById('line-numbers');
+
+        editor.addEventListener('input', updateLineNumbers);
+        editor.addEventListener('scroll', () => {
+            lineNumbers.scrollTop = editor.scrollTop;
+        });
+
+        function updateLineNumbers() {
+            const lines = editor.value.split('\n').length;
+            let ns = '';
+            for (let i = 1; i <= Math.max(lines, 1); i++) {
+                ns += i + '<br>';
+            }
+            lineNumbers.innerHTML = ns;
+        }
+
+        function printToTerminal(htmlContent) {
+            const terminal = document.getElementById('terminal-output');
+            const newLine = document.createElement('div');
+            newLine.className = 'output-line';
+            newLine.innerHTML = htmlContent;
+            terminal.appendChild(newLine);
+            terminal.scrollTop = terminal.scrollHeight;
+        }
+
+        function clearTerminal() {
+            document.getElementById('terminal-output').innerHTML = `
+                <div class="output-line"><span class="prompt">PS D:\\CRAZY\\code_review></span> clear</div>
+            `;
+        }
+        
+        function handleFile(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            selectedFile = file;
+            document.getElementById('current-file').textContent = file.name;
+            
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                editor.value = e.target.result;
+                updateLineNumbers();
+                printToTerminal('<span class="info">Loaded ' + file.name + '</span>');
+            };
+            reader.readAsText(file);
+        }
+
+        async function runAnalysis() {
+            if (isAnalyzing) return;
+            
+            const code = editor.value; // Not trimming so line numbers map exactly
+            const fileName = document.getElementById('current-file').textContent;
+            
+            if (!code.trim()) {
+                printToTerminal('<span class="error">SyntaxError: File is empty. Nothing to compile.</span>');
+                return;
+            }
+
+            isAnalyzing = true;
+            document.getElementById('btn-spinner').style.display = 'inline-block';
+            printToTerminal('<br><span class="prompt">PS D:\\CRAZY\\code_review></span> python ' + fileName);
+
+            try {
+                const response = await fetch('/api/analyze-text', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ code })
+                });
+
+                if (!response.ok) {
+                    throw new Error('Process exited with code ' + response.status);
+                }
+
+                const result = await response.json();
+                displayCompilerError(result, fileName);
+            } catch (err) {
+                printToTerminal('<span class="error">Traceback (most recent call last):</span>');
+                printToTerminal('<span class="error">  RuntimeError: ' + err.message + '</span>');
+            } finally {
+                isAnalyzing = false;
+                document.getElementById('btn-spinner').style.display = 'none';
+            }
+        }
+
+        function displayCompilerError(data, fileName) {
+            const findings = data.findings;
+            
+            if (!findings || findings.length === 0) {
+                printToTerminal('<span class="success">Build successful! 0 errors found.</span>');
+                printToTerminal('<span class="info">Process finished with exit code 0.</span>');
+                return;
+            }
+
+            // Compiler mode: Halt and show single top issue
+            const severityWeight = { 'CRITICAL': 5, 'HIGH': 4, 'MEDIUM': 3, 'LOW': 2, 'INFO': 1 };
+            findings.sort((a, b) => {
+                if (severityWeight[b.severity] !== severityWeight[a.severity]) {
+                    return severityWeight[b.severity] - severityWeight[a.severity];
+                }
+                return a.line_number - b.line_number;
+            });
+
+            const issueCount = findings.length;
+            const topFinding = findings[0];
+
+            printToTerminal('<span class="error">Traceback (Static Analysis):</span>');
+            printToTerminal('  File "<span style="text-decoration: underline; color:#569cd6;">' + fileName + '</span>", line ' + topFinding.line_number);
+            
+            // Extract the actual line of code if no code snippet provided
+            let codeLineStr = topFinding.code_snippet;
+            
+            if (!codeLineStr) {
+                 const lines = editor.value.split('\\n');
+                 if (lines.length >= topFinding.line_number) {
+                      codeLineStr = lines[Math.max(0, topFinding.line_number - 1)];
+                 } else {
+                      codeLineStr = "?";
+                 }
+            }
+
+            if (codeLineStr) {
+                printToTerminal('<span class="code-snippet">    ' + escapeHtml(codeLineStr.trim()) + '</span>');
+                // Fake syntax indicator chevron
+                printToTerminal('<span class="warning">    ^</span>'); 
+            }
+
+            const errorType = getErrorType(topFinding.severity, topFinding.category);
+            printToTerminal('<span class="error bold">' + errorType + ': ' + escapeHtml(topFinding.message) + '</span>');
+            
+            if (topFinding.suggestion) {
+                printToTerminal('<span class="info">    Hint: ' + escapeHtml(topFinding.suggestion) + '</span>');
+            }
+
+            if (issueCount > 1) {
+                printToTerminal('<br><span class="warning">Warning: ' + (issueCount - 1) + ' other minor warnings suppressed.</span>');
+            }
+            
+            printToTerminal('<span class="error">Process finished with exit code 1.</span>');
+        }
+
+        function getErrorType(severity, category) {
+            if (severity === 'CRITICAL' || severity === 'HIGH') {
+                return 'SecurityError';
+            } else if (severity === 'MEDIUM') {
+                if (category === 'CODE_SMELL') return 'StructureWarning';
+                return 'QualityWarning';
+            } else {
+                return 'SyntaxWarning';
+            }
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Enable tab indentation in text area
+        editor.addEventListener('keydown', function(e) {
+            if (e.key == 'Tab') {
+                e.preventDefault();
+                var start = this.selectionStart;
+                var end = this.selectionEnd;
+                this.value = this.value.substring(0, start) +
+                "    " + this.value.substring(end);
+                this.selectionStart =
+                this.selectionEnd = start + 4;
+                updateLineNumbers();
+            }
+        });
+        
+        // Init line numbers on load
+        updateLineNumbers();
+    </script>
+</body>
+</html>
